@@ -1,3 +1,4 @@
+import { PaymentHandlesForm, PayButtons } from './src/components/PaymentHandles';
 import React, { useEffect, useRef, useState } from 'react';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
@@ -1602,7 +1603,7 @@ function AppContent() {
 
               </>
             ) : section === 'Money' ? (
-              <View style={styles.moneyPage}>
+              <View style={styles.moneyPage}><PaymentHandlesForm userId={session?.user?.id} householdId={householdId} />
                 <View style={styles.moneyHeading}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.moneyEyebrow}>HOUSEHOLD FINANCES</Text>
@@ -2016,7 +2017,7 @@ function AppContent() {
                                     onUpdated={loadMoney}
                                   />
 
-                                  {remaining > 0 ? (
+                                  <PayButtons creditorId={(charge as any).created_by ?? (charge as any).paid_by} amount={remaining} note={(charge as any).title ?? 'Cohome bill'} />{remaining > 0 ? (
                                     <Pressable
                                       onPress={() => void recordSharePayment(share)}
                                       disabled={savingPaymentShareId === share.id}
