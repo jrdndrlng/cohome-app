@@ -3,7 +3,7 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import {
-  ActivityIndicator,
+  ActivityIndicator, Linking, Share,
   Platform,
   Pressable,
   ScrollView,
@@ -130,9 +130,11 @@ function AppContent() {
   const [subscriptionLoadError, setSubscriptionLoadError] = useState(false);
   const [subscriptionHouseholdId, setSubscriptionHouseholdId] = useState<string | null>(null);
   const [joinCode, setJoinCode] = useState('');
+  useEffect(() => { const handle = (url: string | null) => { const m = url?.match(/[?&]code=([^&]+)/); if (m) setJoinCode(decodeURIComponent(m[1])); }; Linking.getInitialURL().then(handle); const sub = Linking.addEventListener('url', (e) => handle(e.url)); return () => sub.remove(); }, []);
   const [joiningHousehold, setJoiningHousehold] = useState(false);
   const [creatingInvitation, setCreatingInvitation] = useState(false);
   const [invitationCode, setInvitationCode] = useState('');
+  const shareInvite = async () => { if (!invitationCode) return; const link = 'cohome://join?code=' + encodeURIComponent(invitationCode); await Share.share({ message: 'Join our house on Cohome! Tap the link and use invite code: ' + invitationCode + '\n' + link, url: link }); };
   const [invitationMessage, setInvitationMessage] = useState('');
   const [residents, setResidents] = useState<Array<{
     id: string;
@@ -1372,12 +1374,10 @@ function AppContent() {
                           {invitationCode}
                         </Text>
                         <Pressable
-                          onPress={() => {
-                            setInvitationMessage('Select the code above to copy it, or share it with your household member.');
-                          }}
+                          onPress={shareInvite}
                           style={{ alignItems: 'flex-start', paddingTop: 10 }}
                         >
-                          <Text style={styles.switchLink}>How to share this code</Text>
+                          <Text style={styles.switchLink}>Share invite</Text>
                         </Pressable>
                       </View>
                     ) : null}
