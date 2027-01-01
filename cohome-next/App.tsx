@@ -1,3 +1,4 @@
+import HomeDashboard from './src/components/HomeDashboard';
 import { PaymentHandlesForm, PayButtons } from './src/components/PaymentHandles';
 import React, { useEffect, useRef, useState } from 'react';
 import Constants from 'expo-constants';
@@ -2558,7 +2559,8 @@ function AppContent() {
             ) : section === 'Home' ? (
               <>
                 <View style={styles.dashboardWelcome}>
-                  <View style={{ flex: 1 }}>
+                  <HomeDashboard userId={session?.user?.id} householdId={householdId} householdName={currentHouseholdName} onNavigate={(s:string)=>setSection(s as any)} />
+<View style={{ flex: 1 }}>
                     <Text style={styles.dashboardWelcomeEyebrow}>HOUSEHOLD OVERVIEW</Text>
                     <Text style={styles.dashboardWelcomeTitle}>
                       Welcome home.
