@@ -12,6 +12,7 @@ type Props = {
   householdId: string;
   userId: string;
   membershipRole: string | null;
+  onAnnouncementBoardLayout?: (y: number) => void;
 };
 
 type CalendarEvent = {
@@ -156,6 +157,7 @@ export default function HouseholdHub({
   householdId,
   userId,
   membershipRole,
+  onAnnouncementBoardLayout,
 }: Props) {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -809,7 +811,10 @@ export default function HouseholdHub({
         </View>
       </View>
 
-      <View style={panelStyle}>
+      <View
+        style={panelStyle}
+        onLayout={(event) => onAnnouncementBoardLayout?.(event.nativeEvent.layout.y)}
+      >
         <View style={{
           flexDirection: 'row',
           alignItems: 'center',

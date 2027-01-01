@@ -2,3 +2,9 @@ node_modules
 .env
 .env.*
 server/.env
+
+*.tar.gz
+*.bak
+*.backup*
+.temp/
+*backup*

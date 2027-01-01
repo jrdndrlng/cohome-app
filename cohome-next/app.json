@@ -1,10 +1,10 @@
 {
   "expo": {
-    "name": "cohome-next",
+    "name": "cohome",
     "slug": "cohome-next",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/cohome-app-icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
@@ -12,10 +12,9 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#051C49",
+        "foregroundImage": "./assets/android-icon-foreground-new.png",
+        "monochromeImage": "./assets/android-icon-monochrome-new.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.cohomeapps.cohome"

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
@@ -24,6 +24,8 @@ import HouseholdHub from './src/components/HouseholdHub';
 import MaintenanceScreen from './src/components/MaintenanceScreen';
 import NotificationsScreen from './src/components/NotificationsScreen';
 import ChoreProofPanel from './src/components/ChoreProofPanel';
+import ChoreSwapPanel from './src/components/ChoreSwapPanel';
+import ExternalPaymentPanel from './src/components/ExternalPaymentPanel';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -51,7 +53,7 @@ const CONTENT: Record<string, { title: string; description: string }> = {
   },
   Chores: {
     title: 'Chores',
-    description: 'Shared responsibilities and task schedules will live here.',
+    description: 'Keep everyone on track and your household running smoothly.',
   },
   Maintenance: {
     title: 'Maintenance Center',
@@ -87,12 +89,46 @@ function AppContent() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [section, setSection] = useState('Home');
+  const mainScrollRef = useRef<ScrollView | null>(null);
+  const handledAnnouncementScrollRequest = useRef(0);
+  const [announcementScrollRequest, setAnnouncementScrollRequest] = useState(0);
+  const [householdHubY, setHouseholdHubY] = useState<number | null>(null);
+  const [householdBoardY, setHouseholdBoardY] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (
+      section !== 'Home' ||
+      announcementScrollRequest === 0 ||
+      announcementScrollRequest <= handledAnnouncementScrollRequest.current ||
+      householdHubY === null ||
+      householdBoardY === null ||
+      !mainScrollRef.current
+    ) {
+      return;
+    }
+
+    handledAnnouncementScrollRequest.current = announcementScrollRequest;
+    mainScrollRef.current.scrollTo({
+      y: Math.max(0, householdHubY + householdBoardY - 18),
+      animated: true,
+    });
+  }, [section, announcementScrollRequest, householdHubY, householdBoardY]);
   const [householdId, setHouseholdId] = useState<string | null>(null);
   const [householdName, setHouseholdName] = useState('');
   const [currentHouseholdName, setCurrentHouseholdName] = useState('');
   const [loadingHousehold, setLoadingHousehold] = useState(false);
   const [creatingHousehold, setCreatingHousehold] = useState(false);
   const [membershipRole, setMembershipRole] = useState<string | null>(null);
+  const [householdSubscription, setHouseholdSubscription] = useState<{
+    plan: 'free' | 'premium';
+    status: 'pending_trial' | 'trialing' | 'active' | 'past_due' | 'canceled' | 'expired';
+    trial_started_at: string | null;
+    trial_ends_at: string | null;
+    current_period_ends_at: string | null;
+  } | null>(null);
+  const [loadingSubscription, setLoadingSubscription] = useState(false);
+  const [subscriptionLoadError, setSubscriptionLoadError] = useState(false);
+  const [subscriptionHouseholdId, setSubscriptionHouseholdId] = useState<string | null>(null);
   const [joinCode, setJoinCode] = useState('');
   const [joiningHousehold, setJoiningHousehold] = useState(false);
   const [creatingInvitation, setCreatingInvitation] = useState(false);
@@ -344,6 +380,51 @@ function AppContent() {
       active = false;
     };
   }, [session?.user.id]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadHouseholdSubscription() {
+      if (!householdId) {
+        setHouseholdSubscription(null);
+        setSubscriptionHouseholdId(null);
+        setSubscriptionLoadError(false);
+        setLoadingSubscription(false);
+        return;
+      }
+
+      setSubscriptionHouseholdId(householdId);
+      setHouseholdSubscription(null);
+      setSubscriptionLoadError(false);
+      setLoadingSubscription(true);
+
+      const { data, error } = await supabase
+        .from('household_subscriptions')
+        .select(
+          'plan, status, trial_started_at, trial_ends_at, current_period_ends_at'
+        )
+        .eq('household_id', householdId)
+        .maybeSingle();
+
+      if (!active) return;
+
+      if (error) {
+        console.warn('Could not load household subscription:', error.message);
+        setHouseholdSubscription(null);
+        setSubscriptionLoadError(true);
+      } else {
+        setHouseholdSubscription(data ?? null);
+      }
+
+      setLoadingSubscription(false);
+    }
+
+    void loadHouseholdSubscription();
+
+    return () => {
+      active = false;
+    };
+  }, [householdId]);
 
   async function loadResidents() {
     if (!householdId) return;
@@ -1248,7 +1329,10 @@ function AppContent() {
             </View>
           )}
 
-          <ScrollView contentContainerStyle={[styles.mainScroll, wide && styles.mainScrollWide]}>
+          <ScrollView
+            ref={mainScrollRef}
+            contentContainerStyle={[styles.mainScroll, wide && styles.mainScrollWide]}
+          >
             <Text style={styles.eyebrow}>YOUR SHARED SPACE</Text>
             <Text style={styles.pageTitle}>{current.title}</Text>
             <Text style={styles.pageSubtitle}>{current.description}</Text>
@@ -1922,6 +2006,16 @@ function AppContent() {
                                     Still owed: ${remaining.toFixed(2)}
                                   </Text>
 
+                                  <ExternalPaymentPanel
+                                    householdId={householdId}
+                                    shareId={share.id}
+                                    residentUserId={resident.user_id}
+                                    currentUserId={session?.user.id ?? null}
+                                    remaining={remaining}
+                                    chargeTitle={charge?.title || 'bill'}
+                                    onUpdated={loadMoney}
+                                  />
+
                                   {remaining > 0 ? (
                                     <Pressable
                                       onPress={() => void recordSharePayment(share)}
@@ -1986,10 +2080,6 @@ function AppContent() {
                 <View style={styles.choresHeading}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.choresEyebrow}>HOUSEHOLD MANAGEMENT</Text>
-                    <Text style={styles.pageTitle}>Chores</Text>
-                    <Text style={styles.pageSubtitle}>
-                      Keep everyone on track and your household running smoothly.
-                    </Text>
                   </View>
                 </View>
 
@@ -2425,18 +2515,32 @@ function AppContent() {
                     );
                   })}
                 </View>
+
+                <ChoreSwapPanel
+                  householdId={householdId ?? ''}
+                  userId={session.user.id}
+                  residents={residents}
+                  chores={chores}
+                  canManage={['owner', 'admin'].includes(membershipRole ?? '')}
+                  onChanged={loadChores}
+                />
               </View>
             ) : section === 'Notifications' ? (
               <NotificationsScreen
                 householdId={householdId ?? ''}
                 userId={session.user.id}
                 onOpenNotice={(category) => {
+                  if (category === 'announcements') {
+                    setAnnouncementScrollRequest((request) => request + 1);
+                    setSection('Home');
+                    return;
+                  }
+
                   const destination = {
                     chores: 'Chores',
                     bills: 'Money',
                     maintenance: 'Maintenance',
                     inventory: 'Inventory',
-                    announcements: 'Home',
                   }[category];
 
                   setSection(destination);
@@ -2467,13 +2571,111 @@ function AppContent() {
                   </View>
                 </View>
 
+                <View
+                  style={{
+                    backgroundColor: '#F3F8FF',
+                    borderColor: '#BFDBFE',
+                    borderWidth: 1,
+                    borderRadius: 18,
+                    padding: 18,
+                    marginBottom: 18,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: '#2563EB',
+                      fontSize: 10,
+                      fontWeight: '800',
+                      letterSpacing: 1.5,
+                      marginBottom: 7,
+                    }}
+                  >
+                    COHOME PREMIUM
+                  </Text>
+                  <Text
+                    style={{
+                      color: '#1E3A8A',
+                      fontSize: 19,
+                      fontWeight: '800',
+                      marginBottom: 6,
+                    }}
+                  >
+                    Your household plan
+                  </Text>
+
+                  {subscriptionHouseholdId !== householdId || loadingSubscription ? (
+                    <Text style={{ color: '#64748B', fontSize: 13, lineHeight: 20 }}>
+                      Checking your household's plan…
+                    </Text>
+                  ) : subscriptionLoadError ? (
+                    <Text style={{ color: '#64748B', fontSize: 13, lineHeight: 20 }}>
+                      We couldn't load your plan details. Your existing household features are still available.
+                    </Text>
+                  ) : !householdSubscription ? (
+                    <Text style={{ color: '#64748B', fontSize: 13, lineHeight: 20 }}>
+                      No subscription record was found. Please contact support if this continues.
+                    </Text>
+                  ) : householdSubscription.plan === 'premium' &&
+                    householdSubscription.status === 'pending_trial' ? (
+                    <>
+                      <Text style={{ color: '#1D4ED8', fontSize: 14, fontWeight: '700' }}>
+                        Premium trial coming at launch
+                      </Text>
+                      <Text style={{ color: '#475569', fontSize: 13, lineHeight: 20, marginTop: 5 }}>
+                        Your household is scheduled to receive a 14-day Premium trial when Cohome Premium officially launches. Your trial has not started, and no days are being used.
+                      </Text>
+                    </>
+                  ) : householdSubscription.plan === 'premium' &&
+                    householdSubscription.status === 'trialing' &&
+                    !!householdSubscription.trial_ends_at &&
+                    new Date(householdSubscription.trial_ends_at).getTime() > Date.now() ? (
+                    <>
+                      <Text style={{ color: '#1D4ED8', fontSize: 14, fontWeight: '700' }}>
+                        Premium trial active
+                      </Text>
+                      <Text style={{ color: '#475569', fontSize: 13, lineHeight: 20, marginTop: 5 }}>
+                        {Math.max(
+                          1,
+                          Math.ceil(
+                            (new Date(householdSubscription.trial_ends_at).getTime() - Date.now()) /
+                              86400000
+                          )
+                        )}{' '}
+                        days remaining in your household's trial.
+                      </Text>
+                    </>
+                  ) : householdSubscription.plan === 'premium' &&
+                    householdSubscription.status === 'active' ? (
+                    <>
+                      <Text style={{ color: '#1D4ED8', fontSize: 14, fontWeight: '700' }}>
+                        Premium subscription active
+                      </Text>
+                      <Text style={{ color: '#475569', fontSize: 13, lineHeight: 20, marginTop: 5 }}>
+                        Premium is active for everyone in this household.
+                      </Text>
+                    </>
+                  ) : (
+                    <>
+                      <Text style={{ color: '#334155', fontSize: 14, fontWeight: '700' }}>
+                        Free household plan
+                      </Text>
+                      <Text style={{ color: '#475569', fontSize: 13, lineHeight: 20, marginTop: 5 }}>
+                        Your household can continue using Cohome's core management features. Premium upgrades will be available when billing is ready.
+                      </Text>
+                    </>
+                  )}
+                </View>
+
                 <HouseholdMemberStrip householdId={householdId} />
 
-                <HouseholdHub
-                  householdId={householdId}
-                  userId={session.user.id}
-                  membershipRole={membershipRole}
-                />
+                <View onLayout={(event) => setHouseholdHubY(event.nativeEvent.layout.y)}>
+                  <HouseholdHub
+                    householdId={householdId}
+                    userId={session.user.id}
+                    membershipRole={membershipRole}
+                    onAnnouncementBoardLayout={setHouseholdBoardY}
+                  />
+                </View>
 
                 <View style={styles.dashboardStats}>
                   <View style={styles.dashboardStatCard}>

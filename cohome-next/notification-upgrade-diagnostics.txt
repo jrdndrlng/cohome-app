@@ -1,0 +1,837 @@
+========== COMPLETE NOTIFICATIONS SCREEN ==========
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native';
+import { supabase } from '../lib/supabase';
+
+type Category =
+  | 'chores'
+  | 'bills'
+  | 'maintenance'
+  | 'inventory'
+  | 'announcements';
+
+type Notice = {
+  id: string;
+  category: Category;
+  title: string;
+  body: string;
+  created_at: string;
+  read_at: string | null;
+};
+
+type Preferences = Record<Category, boolean>;
+
+type Props = {
+  householdId: string;
+  userId: string;
+};
+
+const CATEGORIES: Category[] = [
+  'chores',
+  'bills',
+  'maintenance',
+  'inventory',
+  'announcements',
+];
+
+const DEFAULT_PREFERENCES: Preferences = {
+  chores: true,
+  bills: true,
+  maintenance: true,
+  inventory: true,
+  announcements: true,
+};
+
+const BLUE = '#2563EB';
+const PALE = '#F3F8FF';
+const BORDER = '#DBEAFE';
+const MUTED = '#64748B';
+const DARK = '#172B4D';
+
+function localDateString(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function daysFromToday(dateString: string) {
+  const target = new Date(`${dateString}T12:00:00`);
+  const today = new Date(`${localDateString()}T12:00:00`);
+  return Math.round((target.getTime() - today.getTime()) / 86400000);
+}
+
+function dateDescription(dateString: string) {
+  const days = daysFromToday(dateString);
+  if (days < 0) return `${Math.abs(days)} day(s) overdue`;
+  if (days === 0) return 'Due today';
+  if (days === 1) return 'Due tomorrow';
+  return `Due in ${days} days`;
+}
+
+function categoryLabel(category: Category) {
+  return {
+    chores: 'CHORES',
+    bills: 'BILLS',
+    maintenance: 'MAINTENANCE',
+    inventory: 'INVENTORY',
+    announcements: 'ANNOUNCEMENTS',
+  }[category];
+}
+
+function categoryGlyph(category: Category) {
+  return {
+    chores: '✓',
+    bills: '$',
+    maintenance: '⌂',
+    inventory: '▤',
+    announcements: '✦',
+  }[category];
+}
+
+export default function NotificationsScreen({ householdId, userId }: Props) {
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [preferences, setPreferences] =
+    useState<Preferences>(DEFAULT_PREFERENCES);
+  const [loading, setLoading] = useState(true);
+  const [savingPreference, setSavingPreference] = useState(false);
+  const [message, setMessage] = useState('');
+  const [showPreferences, setShowPreferences] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'unread'>('all');
+
+  const loadPreferences = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('household_notification_preferences')
+      .select('chores, bills, maintenance, inventory, announcements')
+      .eq('household_id', householdId)
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (data) {
+      setPreferences({
+        chores: data.chores ?? true,
+        bills: data.bills ?? true,
+        maintenance: data.maintenance ?? true,
+        inventory: data.inventory ?? true,
+        announcements: data.announcements ?? true,
+      });
+    } else {
+      setPreferences(DEFAULT_PREFERENCES);
+    }
+  }, [householdId, userId]);
+
+  const generateReminders = useCallback(async () => {
+    const today = localDateString();
+    const soon = new Date();
+    soon.setDate(soon.getDate() + 7);
+    const weekDate = localDateString(soon);
+
+    const pending: Array<{
+      household_id: string;
+      user_id: string;
+      category: Category;
+      title: string;
+      body: string;
+      source_type: string;
+      source_id: string;
+      event_key: string;
+    }> = [];
+
+    function add(
+      category: Category,
+      title: string,
+      body: string,
+      sourceType: string,
+      sourceId: string,
+      eventKey: string
+    ) {
+      if (!preferences[category]) return;
+      pending.push({
+        household_id: householdId,
+        user_id: userId,
+        category,
+        title,
+        body,
+        source_type: sourceType,
+        source_id: sourceId,
+        event_key: eventKey,
+      });
+    }
+
+    const [
+      choresResult,
+      chargesResult,
+      sharesResult,
+      paymentsResult,
+      requestsResult,
+      tasksResult,
+      inventoryResult,
+      announcementsResult,
+    ] = await Promise.all([
+      supabase
+        .from('household_chores')
+        .select('id, title, due_date, status')
+        .eq('household_id', householdId)
+        .eq('status', 'pending')
+        .not('due_date', 'is', null)
+        .lte('due_date', weekDate),
+
+      supabase
+        .from('household_charges')
+        .select('id, title, due_date')
+        .eq('household_id', householdId)
+        .not('due_date', 'is', null)
+        .lte('due_date', weekDate),
+
+      supabase
+        .from('household_charge_shares')
+        .select('id, charge_id, amount_owed')
+        .eq('household_id', householdId),
+
+      supabase
+        .from('household_charge_payments')
+        .select('share_id, amount_paid')
+        .eq('household_id', householdId),
+
+      supabase
+        .from('household_maintenance_requests')
+        .select('id, title, status, priority, created_at')
+        .eq('household_id', householdId)
+        .neq('status', 'completed')
+        .gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()),
+
+      supabase
+        .from('household_maintenance_tasks')
+        .select('id, title, due_date, is_completed')
+        .eq('household_id', householdId)
+        .eq('is_completed', false)
+        .not('due_date', 'is', null)
+        .lte('due_date', weekDate),
+
+      supabase
+        .from('household_inventory')
+        .select('id, name, quantity, unit, low_stock_threshold')
+        .eq('household_id', householdId),
+
+      supabase
+        .from('household_announcements')
+        .select('id, title, created_at')
+        .eq('household_id', householdId)
+        .gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()),
+    ]);
+
+    const errors = [
+      choresResult.error,
+      chargesResult.error,
+      sharesResult.error,
+      paymentsResult.error,
+      requestsResult.error,
+      tasksResult.error,
+      inventoryResult.error,
+      announcementsResult.error,
+    ].filter(Boolean);
+
+    if (errors.length) {
+      throw errors[0];
+    }
+
+    for (const chore of choresResult.data ?? []) {
+      if (!chore.due_date) continue;
+      add(
+        'chores',
+        chore.title || 'Household chore',
+        dateDescription(chore.due_date),
+        'chore',
+        chore.id,
+        `chore:${chore.id}:${chore.due_date}`
+      );
+    }
+
+    const shares = sharesResult.data ?? [];
+    const payments = paymentsResult.data ?? [];
+
+    for (const charge of chargesResult.data ?? []) {
+      if (!charge.due_date) continue;
+
+      const chargeShares = shares.filter(
+        (share) => share.charge_id === charge.id
+      );
+
+      const stillOwed = chargeShares.some((share) => {
+        const paid = payments
+          .filter((payment) => payment.share_id === share.id)
+          .reduce((sum, payment) => sum + Number(payment.amount_paid), 0);
+        return paid + 0.005 < Number(share.amount_owed);
+      });
+
+      if (stillOwed) {
+        add(
+          'bills',
+          charge.title || 'Household bill',
+          dateDescription(charge.due_date),
+          'bill',
+          charge.id,
+          `bill:${charge.id}:${charge.due_date}`
+        );
+      }
+    }
+
+    for (const request of requestsResult.data ?? []) {
+      add(
+        'maintenance',
+        request.title || 'Maintenance request',
+        `Repair request is ${String(request.status).replace('_', ' ')}${request.priority === 'urgent' ? ' · Urgent priority' : ''}.`,
+        'maintenance_request',
+        request.id,
+        `maintenance-request:${request.id}`
+      );
+    }
+
+    for (const task of tasksResult.data ?? []) {
+      if (!task.due_date) continue;
+      add(
+        'maintenance',
+        task.title || 'Maintenance task',
+        dateDescription(task.due_date),
+        'maintenance_task',
+        task.id,
+        `maintenance-task:${task.id}:${task.due_date}`
+      );
+    }
+
+    for (const item of inventoryResult.data ?? []) {
+      if (Number(item.quantity) <= Number(item.low_stock_threshold)) {
+        add(
+          'inventory',
+          `${item.name} is running low`,
+          `${item.quantity} ${item.unit || 'remaining'} · Restock threshold: ${item.low_stock_threshold}`,
+          'inventory_item',
+          item.id,
+          `inventory-low:${item.id}`
+        );
+      }
+    }
+
+    for (const announcement of announcementsResult.data ?? []) {
+      add(
+        'announcements',
+        announcement.title || 'New household announcement',
+        'A recent announcement was posted in your household.',
+        'announcement',
+        announcement.id,
+        `announcement:${announcement.id}`
+      );
+    }
+
+    if (pending.length) {
+      const { error } = await supabase
+        .from('household_notifications')
+        .upsert(pending, {
+          onConflict: 'user_id,event_key',
+          ignoreDuplicates: true,
+        });
+
+      if (error) throw error;
+    }
+  }, [householdId, userId, preferences]);
+
+  const loadNotifications = useCallback(async () => {
+    if (!householdId || !userId) return;
+
+    setLoading(true);
+    setMessage('');
+
+    try {
+      await loadPreferences();
+      await generateReminders();
+
+      const { data, error } = await supabase
+        .from('household_notifications')
+        .select('id, category, title, body, created_at, read_at')
+        .eq('household_id', householdId)
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(150);
+
+      if (error) throw error;
+      setNotices((data ?? []) as Notice[]);
+    } catch (error) {
+      console.error('Notifications load failed:', error);
+
+      const dbError = error as {
+        message?: string;
+        code?: string;
+        details?: string;
+        hint?: string;
+      };
+
+      setMessage(
+        [
+          dbError?.message || 'Could not load notifications.',
+          dbError?.code ? `Code: ${dbError.code}` : '',
+          dbError?.details ? `Details: ${dbError.details}` : '',
+          dbError?.hint ? `Hint: ${dbError.hint}` : '',
+        ].filter(Boolean).join(' · ')
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [householdId, userId, loadPreferences, generateReminders]);
+
+  useEffect(() => {
+    void loadNotifications();
+  }, [loadNotifications]);
+
+  async function markRead(notice: Notice) {
+    if (notice.read_at) return;
+
+    const timestamp = new Date().toISOString();
+    setNotices((current) =>
+      current.map((item) =>
+        item.id === notice.id ? { ...item, read_at: timestamp } : item
+      )
+    );
+
+    const { error } = await supabase
+      .from('household_notifications')
+      .update({ read_at: timestamp })
+      .eq('id', notice.id)
+      .eq('user_id', userId);
+
+    if (error) {
+      setMessage(error.message);
+      void loadNotifications();
+    }
+  }
+
+  async function markAllRead() {
+    const timestamp = new Date().toISOString();
+
+    setNotices((current) =>
+      current.map((item) => ({ ...item, read_at: item.read_at || timestamp }))
+    );
+
+    const { error } = await supabase
+      .from('household_notifications')
+      .update({ read_at: timestamp })
+      .eq('household_id', householdId)
+      .eq('user_id', userId)
+      .is('read_at', null);
+
+    if (error) {
+      setMessage(error.message);
+      void loadNotifications();
+    }
+  }
+
+  async function togglePreference(category: Category) {
+    const next = { ...preferences, [category]: !preferences[category] };
+    setPreferences(next);
+    setSavingPreference(true);
+    setMessage('');
+
+    const { error } = await supabase
+      .from('household_notification_preferences')
+      .upsert(
+        {
+          household_id: householdId,
+          user_id: userId,
+          ...next,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'household_id,user_id' }
+      );
+
+    if (error) {
+      setMessage(error.message);
+      setPreferences(preferences);
+    }
+
+    setSavingPreference(false);
+  }
+
+  const unreadCount = notices.filter((item) => !item.read_at).length;
+  const visibleNotices = notices.filter(
+    (item) => filter === 'all' || !item.read_at
+  );
+
+  return (
+    <View style={{ gap: 16 }}>
+      <View style={{
+        backgroundColor: '#FFFFFF',
+        borderWidth: 1,
+        borderColor: BORDER,
+        borderRadius: 20,
+        padding: 20,
+      }}>
+        <View style={{
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 12,
+        }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: MUTED, fontSize: 10, fontWeight: '800', letterSpacing: 1.2 }}>
+              YOUR HOUSEHOLD UPDATES
+            </Text>
+            <Text style={{ color: DARK, fontSize: 23, fontWeight: '800', marginTop: 5 }}>
+              Notifications
+            </Text>
+            <Text style={{ color: MUTED, fontSize: 13, marginTop: 5 }}>
+              Important reminders and activity, all in one place.
+            </Text>
+          </View>
+          <View style={{
+            width: 54,
+            height: 54,
+            borderRadius: 17,
+            backgroundColor: PALE,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+            <Text style={{ fontSize: 25, color: BLUE }}>♢</Text>
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
+          <View style={{ flex: 1, backgroundColor: PALE, borderRadius: 13, padding: 13 }}>
+            <Text style={{ color: BLUE, fontSize: 23, fontWeight: '800' }}>
+              {unreadCount}
+            </Text>
+            <Text style={{ color: MUTED, fontSize: 11, fontWeight: '700' }}>
+              UNREAD
+            </Text>
+          </View>
+          <View style={{ flex: 1, backgroundColor: PALE, borderRadius: 13, padding: 13 }}>
+            <Text style={{ color: DARK, fontSize: 23, fontWeight: '800' }}>
+              {notices.length}
+            </Text>
+            <Text style={{ color: MUTED, fontSize: 11, fontWeight: '700' }}>
+              TOTAL ALERTS
+            </Text>
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 16 }}>
+          <Pressable
+            onPress={() => setFilter('all')}
+            style={{
+              backgroundColor: filter === 'all' ? BLUE : PALE,
+              borderRadius: 22,
+              paddingHorizontal: 15,
+              paddingVertical: 9,
+            }}
+          >
+            <Text style={{ color: filter === 'all' ? '#FFFFFF' : BLUE, fontSize: 12, fontWeight: '800' }}>
+              All
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setFilter('unread')}
+            style={{
+              backgroundColor: filter === 'unread' ? BLUE : PALE,
+              borderRadius: 22,
+              paddingHorizontal: 15,
+              paddingVertical: 9,
+            }}
+          >
+            <Text style={{ color: filter === 'unread' ? '#FFFFFF' : BLUE, fontSize: 12, fontWeight: '800' }}>
+              Unread
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => void loadNotifications()}
+            style={{ backgroundColor: PALE, borderRadius: 22, paddingHorizontal: 15, paddingVertical: 9 }}
+          >
+            <Text style={{ color: BLUE, fontSize: 12, fontWeight: '800' }}>
+              ↻ Refresh
+            </Text>
+          </Pressable>
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+          <Pressable
+            onPress={() => setShowPreferences((value) => !value)}
+            style={{ flex: 1, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: BORDER, alignItems: 'center' }}
+          >
+            <Text style={{ color: BLUE, fontSize: 12, fontWeight: '800' }}>
+              {showPreferences ? 'Hide preferences' : 'Notification preferences'}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => void markAllRead()}
+            disabled={unreadCount === 0}
+            style={{ flex: 1, padding: 12, borderRadius: 12, backgroundColor: unreadCount ? PALE : '#F8FAFC', alignItems: 'center' }}
+          >
+            <Text style={{ color: unreadCount ? BLUE : MUTED, fontSize: 12, fontWeight: '800' }}>
+              Mark all read
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+
+      {showPreferences ? (
+        <View style={{
+          backgroundColor: '#FFFFFF',
+          borderWidth: 1,
+          borderColor: BORDER,
+          borderRadius: 18,
+          padding: 18,
+        }}>
+          <Text style={{ color: DARK, fontSize: 17, fontWeight: '800' }}>
+            Your preferences
+          </Text>
+          <Text style={{ color: MUTED, fontSize: 12, marginTop: 5, marginBottom: 12 }}>
+            Choose which reminders appear in your notification center.
+          </Text>
+          {CATEGORIES.map((category) => (
+            <Pressable
+              key={category}
+              onPress={() => void togglePreference(category)}
+              disabled={savingPreference}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingVertical: 13,
+                borderTopWidth: 1,
+                borderTopColor: '#EEF2F7',
+              }}
+            >
+              <Text style={{ color: DARK, fontSize: 13, fontWeight: '700' }}>
+                {categoryLabel(category)}
+              </Text>
+              <View style={{
+                width: 43,
+                height: 25,
+                borderRadius: 15,
+                backgroundColor: preferences[category] ? BLUE : '#CBD5E1',
+                justifyContent: 'center',
+                paddingHorizontal: 3,
+                alignItems: preferences[category] ? 'flex-end' : 'flex-start',
+              }}>
+                <View style={{ width: 19, height: 19, borderRadius: 10, backgroundColor: '#FFFFFF' }} />
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      {message ? (
+        <Text style={{ color: '#B42318', fontSize: 12, paddingHorizontal: 3 }}>
+          {message}
+        </Text>
+      ) : null}
+
+      <View style={{
+        backgroundColor: '#FFFFFF',
+        borderWidth: 1,
+        borderColor: BORDER,
+        borderRadius: 18,
+        padding: 18,
+      }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+          <Text style={{ color: DARK, fontSize: 17, fontWeight: '800' }}>
+            Your updates
+          </Text>
+          <Text style={{ color: MUTED, fontSize: 11 }}>
+            {visibleNotices.length} shown
+          </Text>
+        </View>
+
+        {loading ? (
+          <ActivityIndicator color={BLUE} style={{ padding: 25 }} />
+        ) : visibleNotices.length === 0 ? (
+          <View style={{ alignItems: 'center', paddingVertical: 30 }}>
+            <Text style={{ fontSize: 32, color: BLUE }}>✓</Text>
+            <Text style={{ color: DARK, fontSize: 16, fontWeight: '800', marginTop: 9 }}>
+              {filter === 'unread' ? 'You are all caught up!' : 'Nothing needs your attention.'}
+            </Text>
+            <Text style={{ color: MUTED, fontSize: 12, textAlign: 'center', marginTop: 5 }}>
+              New reminders and household updates will appear here.
+            </Text>
+          </View>
+        ) : (
+          <ScrollView nestedScrollEnabled style={{ maxHeight: 680 }}>
+            {visibleNotices.map((notice, index) => (
+              <Pressable
+                key={notice.id}
+                onPress={() => void markRead(notice)}
+                style={{
+                  flexDirection: 'row',
+                  gap: 12,
+                  paddingVertical: 14,
+                  borderTopWidth: index === 0 ? 0 : 1,
+                  borderTopColor: '#EEF2F7',
+                  backgroundColor: notice.read_at ? '#FFFFFF' : '#F8FBFF',
+                }}
+              >
+                <View style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 13,
+                  backgroundColor: PALE,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}>
+                  <Text style={{ color: BLUE, fontSize: 18, fontWeight: '800' }}>
+                    {categoryGlyph(notice.category)}
+                  </Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                    <Text style={{ color: BLUE, fontSize: 9, fontWeight: '800', letterSpacing: 0.7 }}>
+                      {categoryLabel(notice.category)}
+                    </Text>
+                    {!notice.read_at ? (
+                      <View style={{ width: 6, height: 6, borderRadius: 4, backgroundColor: BLUE }} />
+                    ) : null}
+                  </View>
+                  <Text style={{ color: DARK, fontSize: 14, fontWeight: notice.read_at ? '600' : '800', marginTop: 4 }}>
+                    {notice.title}
+                  </Text>
+                  <Text style={{ color: MUTED, fontSize: 12, lineHeight: 18, marginTop: 4 }}>
+                    {notice.body}
+                  </Text>
+                  <Text style={{ color: '#94A3B8', fontSize: 10, marginTop: 6 }}>
+                    {new Date(notice.created_at).toLocaleString()}
+                    {!notice.read_at ? '  ·  Tap to mark read' : ''}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
+      </View>
+    </View>
+  );
+}
+
+========== NOTIFICATIONS SCREEN IN APP ==========
+7-  ScrollView,
+8-  StatusBar,
+9-  StyleSheet,
+10-  Text,
+11-  TextInput,
+12-  useWindowDimensions,
+13-  View,
+14-} from 'react-native';
+15-import type { Session } from '@supabase/supabase-js';
+16-import { isSupabaseConfigured, supabase } from './src/lib/supabase';
+17-import InventoryScreen from './src/components/InventoryScreen';
+18-import HouseholdProfiles from './src/components/HouseholdProfiles';
+19-import HouseholdMemberStrip from './src/components/HouseholdMemberStrip';
+20-import HouseholdHub from './src/components/HouseholdHub';
+21-import MaintenanceScreen from './src/components/MaintenanceScreen';
+22:import NotificationsScreen from './src/components/NotificationsScreen';
+23-
+24-const NAV_ITEMS = [
+25-  { label: 'Home', symbol: '⌂' },
+26-  { label: 'Chores', symbol: '✓' },
+27-  { label: 'Maintenance', symbol: '⌂' },
+28-  { label: 'Notifications', symbol: '♢' },
+29-  { label: 'Money', symbol: '$' },
+30-  { label: 'Inventory', symbol: '▤' },
+31-  { label: 'Household', symbol: '♧' },
+32-];
+33-
+34-const CONTENT: Record<string, { title: string; description: string }> = {
+35-  Home: {
+36-    title: 'A better way to live together.',
+37-    description: 'Your shared household, organized in one place.',
+38-  },
+39-  Chores: {
+40-    title: 'Chores',
+41-    description: 'Shared responsibilities and task schedules will live here.',
+42-  },
+43-  Maintenance: {
+44-    title: 'Maintenance Center',
+45-    description: 'Repairs, upkeep, and home maintenance in one place.',
+46-  },
+47-  Notifications: {
+--
+2035-                                color: chore.status === 'completed' ? '#475569' : '#FFFFFF',
+2036-                                fontSize: 11,
+2037-                                fontWeight: '800',
+2038-                              }}>
+2039-                                {chore.status === 'completed' ? 'Reopen' : 'Complete'}
+2040-                              </Text>
+2041-                            </Pressable>
+2042-                          </View>
+2043-                        </View>
+2044-                      </View>
+2045-                    );
+2046-                  })}
+2047-                </View>
+2048-              </View>
+2049-            ) : section === 'Notifications' ? (
+2050:              <NotificationsScreen
+2051-                householdId={householdId ?? ''}
+2052-                userId={session.user.id}
+2053-              />
+2054-            ) : section === 'Maintenance' ? (
+2055-              <MaintenanceScreen
+2056-                householdId={householdId ?? ''}
+2057-                userId={session.user.id}
+2058-                membershipRole={membershipRole}
+2059-              />
+2060-            ) : section === 'Inventory' ? (
+2061-              <InventoryScreen householdId={householdId} />
+2062-            ) : section === 'Home' ? (
+2063-              <>
+2064-                <View style={styles.dashboardWelcome}>
+2065-                  <View style={{ flex: 1 }}>
+2066-                    <Text style={styles.dashboardWelcomeEyebrow}>HOUSEHOLD OVERVIEW</Text>
+2067-                    <Text style={styles.dashboardWelcomeTitle}>
+2068-                      Welcome home.
+2069-                    </Text>
+2070-                    <Text style={styles.dashboardWelcomeText}>
+2071-                      Here's what's happening at {currentHouseholdName || 'your household'}.
+2072-                    </Text>
+2073-                  </View>
+2074-                  <View style={styles.dashboardWelcomeIcon}>
+2075-                    <Text style={styles.dashboardWelcomeGlyph}>⌂</Text>
+
+========== APP NAVIGATION REFERENCES ==========
+
+========== EXPO CONFIG ==========
+{
+  "expo": {
+    "name": "cohome-next",
+    "slug": "cohome-next",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
+
+========== EXPO ENTRY POINT ==========
+import { registerRootComponent } from 'expo';
+
+import App from './App';
+
+// registerRootComponent calls AppRegistry.registerComponent('main', () => App);
+// It also ensures that whether you load the app in Expo Go or in a native build,
+// the environment is set up appropriately
+registerRootComponent(App);

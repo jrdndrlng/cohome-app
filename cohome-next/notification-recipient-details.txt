@@ -1,0 +1,521 @@
+App.tsx-92-  const [loadingResidents, setLoadingResidents] = useState(false);
+App.tsx-93-  const [savingResident, setSavingResident] = useState(false);
+App.tsx-94-  const [editingResidentId, setEditingResidentId] = useState<string | null>(null);
+App.tsx-95-
+App.tsx-96-  const [chores, setChores] = useState<Array<{
+App.tsx-97-    id: string;
+App.tsx-98-    title: string;
+App.tsx-99-    description: string | null;
+App.tsx:100:    assigned_resident_id: string | null;
+App.tsx-101-    due_date: string | null;
+App.tsx-102-    status: 'pending' | 'completed';
+App.tsx-103-  }>>([]);
+App.tsx-104-  const [choreTitle, setChoreTitle] = useState('');
+App.tsx-105-  const [choreDescription, setChoreDescription] = useState('');
+App.tsx-106-  const [choreAssignee, setChoreAssignee] = useState<string | null>(null);
+App.tsx-107-  const [choreDueDate, setChoreDueDate] = useState('');
+App.tsx-108-  const [loadingChores, setLoadingChores] = useState(false);
+App.tsx-109-  const [choreFilter, setChoreFilter] = useState<'all' | 'pending' | 'overdue' | 'completed'>('all');
+App.tsx-110-  const [savingChore, setSavingChore] = useState(false);
+App.tsx-111-
+App.tsx-112-  const [charges, setCharges] = useState<Array<{
+App.tsx-113-    id: string;
+App.tsx-114-    title: string;
+App.tsx-115-    total_amount: number;
+App.tsx-116-    due_date: string | null;
+App.tsx-117-  }>>([]);
+App.tsx-118-  const [chargeShares, setChargeShares] = useState<Array<{
+App.tsx-119-    id: string;
+App.tsx-120-    charge_id: string;
+App.tsx:121:    resident_id: string;
+App.tsx-122-    amount_owed: number;
+App.tsx-123-  }>>([]);
+App.tsx-124-  const [chargePayments, setChargePayments] = useState<Array<{
+App.tsx-125-    id: string;
+App.tsx-126-    share_id: string;
+App.tsx-127-    amount_paid: number;
+App.tsx-128-  }>>([]);
+App.tsx-129-  const [chargeTitle, setChargeTitle] = useState('');
+App.tsx-130-  const [chargeAmount, setChargeAmount] = useState('');
+App.tsx-131-  const [chargeDueDate, setChargeDueDate] = useState('');
+App.tsx-132-  const [allocationMode, setAllocationMode] = useState<'equal' | 'single' | 'custom'>('equal');
+App.tsx-133-  const [selectedResidentIds, setSelectedResidentIds] = useState<string[] | null>(null);
+App.tsx-134-  const [customAmounts, setCustomAmounts] = useState<Record<string, string>>({});
+App.tsx-135-  const [loadingMoney, setLoadingMoney] = useState(false);
+--
+App.tsx-214-    };
+App.tsx-215-  }, [session?.user.id]);
+App.tsx-216-
+App.tsx-217-  async function loadResidents() {
+App.tsx-218-    if (!householdId) return;
+App.tsx-219-    setLoadingResidents(true);
+App.tsx-220-    setMessage('');
+App.tsx-221-    const { data, error } = await supabase
+App.tsx:222:      .from('household_residents')
+App.tsx-223-      .select('id, full_name, email, phone, status')
+App.tsx-224-      .eq('household_id', householdId)
+App.tsx-225-      .order('created_at', { ascending: true });
+App.tsx-226-
+App.tsx-227-    if (error) {
+App.tsx-228-      setMessage(error.message);
+App.tsx-229-    } else {
+App.tsx-230-      setResidents(data ?? []);
+App.tsx-231-    }
+App.tsx-232-    setLoadingResidents(false);
+App.tsx-233-  }
+App.tsx-234-
+App.tsx-235-  useEffect(() => {
+App.tsx-236-    if (
+--
+App.tsx-251-  async function addResident() {
+App.tsx-252-    if (!householdId || !residentName.trim()) {
+App.tsx-253-      setMessage('Please enter the resident’s name.');
+App.tsx-254-      return;
+App.tsx-255-    }
+App.tsx-256-
+App.tsx-257-    setSavingResident(true);
+App.tsx-258-    setMessage('');
+App.tsx:259:    const { error } = await supabase.from('household_residents').insert({
+App.tsx-260-      household_id: householdId,
+App.tsx-261-      full_name: residentName.trim(),
+App.tsx-262-      email: residentEmail.trim() || null,
+App.tsx-263-      phone: residentPhone.trim() || null,
+App.tsx-264-    });
+App.tsx-265-
+App.tsx-266-    if (error) {
+App.tsx-267-      setMessage(error.message);
+App.tsx-268-    } else {
+App.tsx-269-      setResidentName('');
+App.tsx-270-      setResidentEmail('');
+App.tsx-271-      setResidentPhone('');
+App.tsx-272-      await loadResidents();
+App.tsx-273-      setMessage('Resident added successfully.');
+--
+App.tsx-301-      setMessage('Please enter the resident’s name.');
+App.tsx-302-      return;
+App.tsx-303-    }
+App.tsx-304-
+App.tsx-305-    setSavingResident(true);
+App.tsx-306-    setMessage('');
+App.tsx-307-
+App.tsx-308-    const { error } = await supabase
+App.tsx:309:      .from('household_residents')
+App.tsx-310-      .update({
+App.tsx-311-        full_name: residentName.trim(),
+App.tsx-312-        email: residentEmail.trim() || null,
+App.tsx-313-        phone: residentPhone.trim() || null,
+App.tsx-314-      })
+App.tsx-315-      .eq('id', editingResidentId)
+App.tsx-316-      .eq('household_id', householdId);
+App.tsx-317-
+App.tsx-318-    if (error) {
+App.tsx-319-      setMessage(error.message);
+App.tsx-320-    } else {
+App.tsx-321-      cancelEditingResident();
+App.tsx-322-      await loadResidents();
+App.tsx-323-      setMessage('Resident updated successfully.');
+--
+App.tsx-332-    status: string;
+App.tsx-333-  }) {
+App.tsx-334-    if (!householdId) return;
+App.tsx-335-
+App.tsx-336-    const nextStatus = resident.status === 'left' ? 'active' : 'left';
+App.tsx-337-    setMessage('');
+App.tsx-338-
+App.tsx-339-    const { error } = await supabase
+App.tsx:340:      .from('household_residents')
+App.tsx-341-      .update({ status: nextStatus })
+App.tsx-342-      .eq('id', resident.id)
+App.tsx-343-      .eq('household_id', householdId);
+App.tsx-344-
+App.tsx-345-    if (error) {
+App.tsx-346-      setMessage(error.message);
+App.tsx-347-    } else {
+App.tsx-348-      await loadResidents();
+App.tsx-349-      setMessage(
+App.tsx-350-        nextStatus === 'left'
+App.tsx-351-          ? `${resident.full_name} moved to former residents.`
+App.tsx-352-          : `${resident.full_name} is active again.`
+App.tsx-353-      );
+App.tsx-354-    }
+App.tsx-355-  }
+App.tsx-356-
+App.tsx-357-  async function loadChores() {
+App.tsx-358-    if (!householdId) return;
+App.tsx-359-
+App.tsx-360-    setLoadingChores(true);
+App.tsx-361-    const { data, error } = await supabase
+App.tsx:362:      .from('household_chores')
+App.tsx:363:      .select('id, title, description, assigned_resident_id, due_date, status')
+App.tsx-364-      .eq('household_id', householdId)
+App.tsx-365-      .order('due_date', { ascending: true, nullsFirst: false })
+App.tsx-366-      .order('created_at', { ascending: false });
+App.tsx-367-
+App.tsx-368-    if (error) {
+App.tsx-369-      setMessage(error.message);
+App.tsx-370-    } else {
+App.tsx-371-      setChores(data ?? []);
+App.tsx-372-    }
+App.tsx-373-
+App.tsx-374-    setLoadingChores(false);
+App.tsx-375-  }
+App.tsx-376-
+App.tsx-377-  async function createChore() {
+--
+App.tsx-386-    ) {
+App.tsx-387-      setMessage('Enter the due date as YYYY-MM-DD, or leave it blank.');
+App.tsx-388-      return;
+App.tsx-389-    }
+App.tsx-390-
+App.tsx-391-    setSavingChore(true);
+App.tsx-392-    setMessage('');
+App.tsx-393-
+App.tsx:394:    const { error } = await supabase.from('household_chores').insert({
+App.tsx-395-      household_id: householdId,
+App.tsx-396-      title: choreTitle.trim(),
+App.tsx-397-      description: choreDescription.trim() || null,
+App.tsx:398:      assigned_resident_id: choreAssignee,
+App.tsx-399-      due_date: choreDueDate.trim() || null,
+App.tsx-400-    });
+App.tsx-401-
+App.tsx-402-    if (error) {
+App.tsx-403-      setMessage(error.message);
+App.tsx-404-    } else {
+App.tsx-405-      setChoreTitle('');
+App.tsx-406-      setChoreDescription('');
+App.tsx-407-      setChoreAssignee(null);
+App.tsx-408-      setChoreDueDate('');
+App.tsx-409-      await loadChores();
+App.tsx-410-      setMessage('Chore added successfully.');
+App.tsx-411-    }
+App.tsx-412-
+--
+App.tsx-418-    status: 'pending' | 'completed';
+App.tsx-419-  }) {
+App.tsx-420-    if (!householdId) return;
+App.tsx-421-
+App.tsx-422-    const nextStatus = chore.status === 'completed' ? 'pending' : 'completed';
+App.tsx-423-    setMessage('');
+App.tsx-424-
+App.tsx-425-    const { error } = await supabase
+App.tsx:426:      .from('household_chores')
+App.tsx-427-      .update({
+App.tsx-428-        status: nextStatus,
+App.tsx-429-        completed_at: nextStatus === 'completed' ? new Date().toISOString() : null,
+App.tsx-430-      })
+App.tsx-431-      .eq('id', chore.id)
+App.tsx-432-      .eq('household_id', householdId);
+App.tsx-433-
+App.tsx-434-    if (error) {
+App.tsx-435-      setMessage(error.message);
+App.tsx-436-    } else {
+App.tsx-437-      await loadChores();
+App.tsx-438-      setMessage(nextStatus === 'completed' ? 'Chore marked complete.' : 'Chore reopened.');
+App.tsx-439-    }
+App.tsx-440-  }
+--
+App.tsx-448-
+App.tsx-449-    const [chargeResult, shareResult, paymentResult] = await Promise.all([
+App.tsx-450-      supabase
+App.tsx-451-        .from('household_charges')
+App.tsx-452-        .select('id, title, total_amount, due_date')
+App.tsx-453-        .eq('household_id', householdId)
+App.tsx-454-        .order('created_at', { ascending: false }),
+App.tsx-455-      supabase
+App.tsx:456:        .from('household_charge_shares')
+App.tsx:457:        .select('id, charge_id, resident_id, amount_owed')
+App.tsx-458-        .eq('household_id', householdId),
+App.tsx-459-      supabase
+App.tsx-460-        .from('household_charge_payments')
+App.tsx-461-        .select('id, share_id, amount_paid')
+App.tsx-462-        .eq('household_id', householdId),
+App.tsx-463-    ]);
+App.tsx-464-
+App.tsx-465-    const error = chargeResult.error || shareResult.error || paymentResult.error;
+App.tsx-466-    if (error) {
+App.tsx-467-      setMessage(error.message);
+App.tsx-468-    } else {
+App.tsx-469-      setCharges((chargeResult.data ?? []) as typeof charges);
+App.tsx-470-      setChargeShares((shareResult.data ?? []) as typeof chargeShares);
+App.tsx-471-      setChargePayments((paymentResult.data ?? []) as typeof chargePayments);
+--
+App.tsx-563-      setMessage(chargeError?.message || 'Could not create the bill.');
+App.tsx-564-      setSavingCharge(false);
+App.tsx-565-      return;
+App.tsx-566-    }
+App.tsx-567-
+App.tsx-568-    const shares = selectedResidents.map((resident, index) => ({
+App.tsx-569-      household_id: householdId,
+App.tsx-570-      charge_id: charge.id,
+App.tsx:571:      resident_id: resident.id,
+App.tsx-572-      amount_owed: (assignedCents[index] / 100).toFixed(2),
+App.tsx-573-    }));
+App.tsx-574-
+App.tsx-575-    const { error: sharesError } = await supabase
+App.tsx:576:      .from('household_charge_shares')
+App.tsx-577-      .insert(shares);
+App.tsx-578-
+App.tsx-579-    if (sharesError) {
+App.tsx-580-      setMessage(
+App.tsx-581-        `The bill was created, but its resident shares could not be saved: ${sharesError.message} Please contact support before retrying this bill.`
+App.tsx-582-      );
+App.tsx-583-    } else {
+App.tsx-584-      setChargeTitle('');
+App.tsx-585-      setChargeAmount('');
+App.tsx-586-      setChargeDueDate('');
+App.tsx-587-      setSelectedResidentIds(null);
+App.tsx-588-      setCustomAmounts({});
+App.tsx-589-      await loadMoney();
+App.tsx-590-      setMessage('Bill created and assigned to the selected residents.');
+--
+App.tsx-1473-                    <Text style={styles.emptyText}>
+App.tsx-1474-                      Add your first shared bill above to start tracking balances.
+App.tsx-1475-                    </Text>
+App.tsx-1476-                  </View>
+App.tsx-1477-                ) : (
+App.tsx-1478-                  <>
+App.tsx-1479-                    {residents.map((resident) => {
+App.tsx-1480-                      const sharesForResident = chargeShares.filter(
+App.tsx:1481:                        (share) => share.resident_id === resident.id
+App.tsx-1482-                      );
+App.tsx-1483-
+App.tsx-1484-                      const residentOutstanding = sharesForResident.reduce(
+App.tsx-1485-                        (total, share) => {
+App.tsx-1486-                          const paid = chargePayments
+App.tsx-1487-                            .filter((payment) => payment.share_id === share.id)
+App.tsx-1488-                            .reduce(
+App.tsx-1489-                              (sum, payment) => sum + Number(payment.amount_paid),
+App.tsx-1490-                              0
+App.tsx-1491-                            );
+App.tsx-1492-
+App.tsx-1493-                          return total + Math.max(
+App.tsx-1494-                            0,
+App.tsx-1495-                            Number(share.amount_owed) - paid
+--
+App.tsx-1877-                      chore.due_date !== null && chore.due_date < today;
+App.tsx-1878-
+App.tsx-1879-                    if (choreFilter === 'pending') return chore.status === 'pending';
+App.tsx-1880-                    if (choreFilter === 'overdue') return overdue;
+App.tsx-1881-                    if (choreFilter === 'completed') return chore.status === 'completed';
+App.tsx-1882-                    return true;
+App.tsx-1883-                  }).map((chore) => {
+App.tsx-1884-                    const assignee = residents.find(
+App.tsx:1885:                      (resident) => resident.id === chore.assigned_resident_id
+App.tsx-1886-                    );
+App.tsx-1887-                    const now = new Date();
+App.tsx-1888-                    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+App.tsx-1889-                    const overdue = chore.status === 'pending' &&
+App.tsx-1890-                      chore.due_date !== null && chore.due_date < today;
+App.tsx-1891-
+App.tsx-1892-                    return (
+App.tsx-1893-                      <View
+App.tsx-1894-                        key={chore.id}
+App.tsx-1895-                        style={{
+App.tsx-1896-                          backgroundColor: '#FFFFFF',
+App.tsx-1897-                          borderWidth: 1,
+App.tsx-1898-                          borderColor: overdue ? '#FECACA' : chore.status === 'completed' ? '#D1FAE5' : '#DBEAFE',
+App.tsx-1899-                          borderRadius: 17,
+--
+App.tsx-2157-                        <Text style={styles.dashboardLink}>View all</Text>
+App.tsx-2158-                      </Pressable>
+App.tsx-2159-                    </View>
+App.tsx-2160-                    {loadingChores ? (
+App.tsx-2161-                      <ActivityIndicator color="#2563EB" />
+App.tsx-2162-                    ) : chores.filter((c) => c.status === 'pending').length === 0 ? (
+App.tsx-2163-                      <Text style={styles.dashboardEmptyText}>No pending chores. You're all caught up!</Text>
+App.tsx-2164-                    ) : chores.filter((c) => c.status === 'pending').slice(0, 4).map((chore) => {
+App.tsx:2165:                      const assignee = residents.find((r) => r.id === chore.assigned_resident_id);
+App.tsx-2166-                      const now = new Date();
+App.tsx-2167-const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+App.tsx-2168-const overdue = chore.due_date !== null && chore.due_date < today;
+App.tsx-2169-                      return (
+App.tsx-2170-                        <View key={chore.id} style={styles.dashboardListRow}>
+App.tsx-2171-                          <View style={styles.dashboardTaskIcon}>
+App.tsx-2172-                            <Text style={styles.dashboardTaskGlyph}>✓</Text>
+App.tsx-2173-                          </View>
+App.tsx-2174-                          <View style={{ flex: 1 }}>
+App.tsx-2175-                            <Text style={styles.dashboardRowTitle}>{chore.title}</Text>
+App.tsx-2176-                            <Text style={styles.dashboardRowMeta}>
+App.tsx-2177-                              {assignee?.full_name || 'Unassigned'}
+App.tsx-2178-                              {chore.due_date ? ` · Due ${chore.due_date}` : ''}
+App.tsx-2179-                            </Text>
+--
+src/components/MaintenanceScreen.tsx-187-    try {
+src/components/MaintenanceScreen.tsx-188-      const [memberResult, requestResult, taskResult] = await Promise.all([
+src/components/MaintenanceScreen.tsx-189-        supabase
+src/components/MaintenanceScreen.tsx-190-          .from('household_members')
+src/components/MaintenanceScreen.tsx-191-          .select('user_id, role')
+src/components/MaintenanceScreen.tsx-192-          .eq('household_id', householdId)
+src/components/MaintenanceScreen.tsx-193-          .eq('status', 'active'),
+src/components/MaintenanceScreen.tsx-194-        supabase
+src/components/MaintenanceScreen.tsx:195:          .from('household_maintenance_requests')
+src/components/MaintenanceScreen.tsx-196-          .select('*')
+src/components/MaintenanceScreen.tsx-197-          .eq('household_id', householdId)
+src/components/MaintenanceScreen.tsx-198-          .order('created_at', { ascending: false }),
+src/components/MaintenanceScreen.tsx-199-        supabase
+src/components/MaintenanceScreen.tsx-200-          .from('household_maintenance_tasks')
+src/components/MaintenanceScreen.tsx-201-          .select('*')
+src/components/MaintenanceScreen.tsx-202-          .eq('household_id', householdId)
+src/components/MaintenanceScreen.tsx-203-          .order('due_date', { ascending: true }),
+src/components/MaintenanceScreen.tsx-204-      ]);
+src/components/MaintenanceScreen.tsx-205-
+src/components/MaintenanceScreen.tsx-206-      if (memberResult.error) throw memberResult.error;
+src/components/MaintenanceScreen.tsx-207-      if (requestResult.error) throw requestResult.error;
+src/components/MaintenanceScreen.tsx-208-      if (taskResult.error) throw taskResult.error;
+src/components/MaintenanceScreen.tsx-209-
+--
+src/components/MaintenanceScreen.tsx-342-          .upload(photoPath, fileData, {
+src/components/MaintenanceScreen.tsx-343-            contentType: photo.mimeType,
+src/components/MaintenanceScreen.tsx-344-            upsert: false,
+src/components/MaintenanceScreen.tsx-345-          });
+src/components/MaintenanceScreen.tsx-346-        if (error) throw error;
+src/components/MaintenanceScreen.tsx-347-      }
+src/components/MaintenanceScreen.tsx-348-
+src/components/MaintenanceScreen.tsx-349-      const { error } = await supabase
+src/components/MaintenanceScreen.tsx:350:        .from('household_maintenance_requests')
+src/components/MaintenanceScreen.tsx-351-        .insert({
+src/components/MaintenanceScreen.tsx-352-          household_id: householdId,
+src/components/MaintenanceScreen.tsx-353-          title: title.trim(),
+src/components/MaintenanceScreen.tsx-354-          description: description.trim() || null,
+src/components/MaintenanceScreen.tsx-355-          priority,
+src/components/MaintenanceScreen.tsx-356-          assigned_to: assignedTo,
+src/components/MaintenanceScreen.tsx-357-          photo_path: photoPath,
+src/components/MaintenanceScreen.tsx-358-          created_by: userId,
+src/components/MaintenanceScreen.tsx-359-        });
+src/components/MaintenanceScreen.tsx-360-
+src/components/MaintenanceScreen.tsx-361-      if (error) {
+src/components/MaintenanceScreen.tsx-362-        if (photoPath) {
+src/components/MaintenanceScreen.tsx-363-          await supabase.storage.from('maintenance-photos').remove([photoPath]);
+src/components/MaintenanceScreen.tsx-364-        }
+--
+src/components/MaintenanceScreen.tsx-381-  async function updateRequest(
+src/components/MaintenanceScreen.tsx-382-    request: Repair,
+src/components/MaintenanceScreen.tsx-383-    updates: Partial<Pick<Repair, 'status' | 'priority' | 'assigned_to'>>
+src/components/MaintenanceScreen.tsx-384-  ) {
+src/components/MaintenanceScreen.tsx-385-    setSaving(true);
+src/components/MaintenanceScreen.tsx-386-    setMessage('');
+src/components/MaintenanceScreen.tsx-387-    try {
+src/components/MaintenanceScreen.tsx-388-      const { error } = await supabase
+src/components/MaintenanceScreen.tsx:389:        .from('household_maintenance_requests')
+src/components/MaintenanceScreen.tsx-390-        .update(updates)
+src/components/MaintenanceScreen.tsx-391-        .eq('id', request.id);
+src/components/MaintenanceScreen.tsx-392-      if (error) throw error;
+src/components/MaintenanceScreen.tsx-393-      await loadData();
+src/components/MaintenanceScreen.tsx-394-    } catch (error) {
+src/components/MaintenanceScreen.tsx-395-      setMessage(error instanceof Error ? error.message : String(error));
+src/components/MaintenanceScreen.tsx-396-    } finally {
+src/components/MaintenanceScreen.tsx-397-      setSaving(false);
+src/components/MaintenanceScreen.tsx-398-    }
+src/components/MaintenanceScreen.tsx-399-  }
+src/components/MaintenanceScreen.tsx-400-
+src/components/MaintenanceScreen.tsx-401-  async function deleteRequest(request: Repair) {
+src/components/MaintenanceScreen.tsx-402-    setSaving(true);
+src/components/MaintenanceScreen.tsx-403-    setMessage('');
+src/components/MaintenanceScreen.tsx-404-    try {
+src/components/MaintenanceScreen.tsx-405-      const { error } = await supabase
+src/components/MaintenanceScreen.tsx:406:        .from('household_maintenance_requests')
+src/components/MaintenanceScreen.tsx-407-        .delete()
+src/components/MaintenanceScreen.tsx-408-        .eq('id', request.id);
+src/components/MaintenanceScreen.tsx-409-      if (error) throw error;
+src/components/MaintenanceScreen.tsx-410-
+src/components/MaintenanceScreen.tsx-411-      if (request.photo_path) {
+src/components/MaintenanceScreen.tsx-412-        await supabase.storage
+src/components/MaintenanceScreen.tsx-413-          .from('maintenance-photos')
+src/components/MaintenanceScreen.tsx-414-          .remove([request.photo_path]);
+src/components/MaintenanceScreen.tsx-415-      }
+src/components/MaintenanceScreen.tsx-416-      await loadData();
+src/components/MaintenanceScreen.tsx-417-    } catch (error) {
+src/components/MaintenanceScreen.tsx-418-      setMessage(error instanceof Error ? error.message : String(error));
+src/components/MaintenanceScreen.tsx-419-    } finally {
+src/components/MaintenanceScreen.tsx-420-      setSaving(false);
+--
+src/components/HouseholdHub.tsx-211-            .select('*')
+src/components/HouseholdHub.tsx-212-            .eq('household_id', householdId)
+src/components/HouseholdHub.tsx-213-            .gte('event_date', weekStart)
+src/components/HouseholdHub.tsx-214-            .lte('event_date', weekEnd)
+src/components/HouseholdHub.tsx-215-            .order('event_date', { ascending: true })
+src/components/HouseholdHub.tsx-216-            .order('event_time', { ascending: true }),
+src/components/HouseholdHub.tsx-217-
+src/components/HouseholdHub.tsx-218-          supabase
+src/components/HouseholdHub.tsx:219:            .from('household_announcements')
+src/components/HouseholdHub.tsx-220-            .select('*')
+src/components/HouseholdHub.tsx-221-            .eq('household_id', householdId)
+src/components/HouseholdHub.tsx-222-            .order('is_pinned', { ascending: false })
+src/components/HouseholdHub.tsx-223-            .order('created_at', { ascending: false })
+src/components/HouseholdHub.tsx-224-            .limit(30),
+src/components/HouseholdHub.tsx-225-
+src/components/HouseholdHub.tsx-226-          supabase
+src/components/HouseholdHub.tsx-227-            .from('household_members')
+src/components/HouseholdHub.tsx-228-            .select('user_id')
+src/components/HouseholdHub.tsx-229-            .eq('household_id', householdId)
+src/components/HouseholdHub.tsx-230-            .eq('status', 'active'),
+src/components/HouseholdHub.tsx-231-
+src/components/HouseholdHub.tsx-232-          supabase
+src/components/HouseholdHub.tsx-233-            .from('household_announcement_acknowledgements')
+--
+src/components/HouseholdHub.tsx-404-      return;
+src/components/HouseholdHub.tsx-405-    }
+src/components/HouseholdHub.tsx-406-
+src/components/HouseholdHub.tsx-407-    setSaving(true);
+src/components/HouseholdHub.tsx-408-    setMessage('');
+src/components/HouseholdHub.tsx-409-
+src/components/HouseholdHub.tsx-410-    try {
+src/components/HouseholdHub.tsx-411-      const { error } = await supabase
+src/components/HouseholdHub.tsx:412:        .from('household_announcements')
+src/components/HouseholdHub.tsx-413-        .insert({
+src/components/HouseholdHub.tsx-414-          household_id: householdId,
+src/components/HouseholdHub.tsx-415-          title: announcementTitle.trim(),
+src/components/HouseholdHub.tsx-416-          body: announcementBody.trim(),
+src/components/HouseholdHub.tsx-417-          created_by: userId,
+src/components/HouseholdHub.tsx-418-        });
+src/components/HouseholdHub.tsx-419-
+src/components/HouseholdHub.tsx-420-      if (error) throw error;
+src/components/HouseholdHub.tsx-421-
+src/components/HouseholdHub.tsx-422-      setAnnouncementTitle('');
+src/components/HouseholdHub.tsx-423-      setAnnouncementBody('');
+src/components/HouseholdHub.tsx-424-      await loadHub();
+src/components/HouseholdHub.tsx-425-    } catch (error) {
+src/components/HouseholdHub.tsx-426-      setMessage(error instanceof Error ? error.message : 'Could not post the announcement.');
+--
+src/components/HouseholdHub.tsx-430-  }
+src/components/HouseholdHub.tsx-431-
+src/components/HouseholdHub.tsx-432-  async function togglePin(item: Announcement) {
+src/components/HouseholdHub.tsx-433-    setSaving(true);
+src/components/HouseholdHub.tsx-434-    setMessage('');
+src/components/HouseholdHub.tsx-435-
+src/components/HouseholdHub.tsx-436-    try {
+src/components/HouseholdHub.tsx-437-      const { error } = await supabase
+src/components/HouseholdHub.tsx:438:        .from('household_announcements')
+src/components/HouseholdHub.tsx-439-        .update({ is_pinned: !item.is_pinned })
+src/components/HouseholdHub.tsx-440-        .eq('id', item.id);
+src/components/HouseholdHub.tsx-441-
+src/components/HouseholdHub.tsx-442-      if (error) throw error;
+src/components/HouseholdHub.tsx-443-      await loadHub();
+src/components/HouseholdHub.tsx-444-    } catch (error) {
+src/components/HouseholdHub.tsx-445-      setMessage(error instanceof Error ? error.message : 'Could not update the announcement.');
+src/components/HouseholdHub.tsx-446-    } finally {
+src/components/HouseholdHub.tsx-447-      setSaving(false);
+src/components/HouseholdHub.tsx-448-    }
+src/components/HouseholdHub.tsx-449-  }
+src/components/HouseholdHub.tsx-450-
+src/components/HouseholdHub.tsx-451-  async function deleteAnnouncement(item: Announcement) {
+src/components/HouseholdHub.tsx-452-    setSaving(true);
+src/components/HouseholdHub.tsx-453-    setMessage('');
+src/components/HouseholdHub.tsx-454-
+src/components/HouseholdHub.tsx-455-    try {
+src/components/HouseholdHub.tsx-456-      const { error } = await supabase
+src/components/HouseholdHub.tsx:457:        .from('household_announcements')
+src/components/HouseholdHub.tsx-458-        .delete()
+src/components/HouseholdHub.tsx-459-        .eq('id', item.id);
+src/components/HouseholdHub.tsx-460-
+src/components/HouseholdHub.tsx-461-      if (error) throw error;
+src/components/HouseholdHub.tsx-462-      await loadHub();
+src/components/HouseholdHub.tsx-463-    } catch (error) {
+src/components/HouseholdHub.tsx-464-      setMessage(error instanceof Error ? error.message : 'Could not delete the announcement.');
+src/components/HouseholdHub.tsx-465-    } finally {
+src/components/HouseholdHub.tsx-466-      setSaving(false);
+src/components/HouseholdHub.tsx-467-    }
+src/components/HouseholdHub.tsx-468-  }
+src/components/HouseholdHub.tsx-469-
+src/components/HouseholdHub.tsx-470-  async function toggleAcknowledgement(item: Announcement) {
+src/components/HouseholdHub.tsx-471-    setSaving(true);
