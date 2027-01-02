@@ -3,7 +3,7 @@ import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 import { supabase } from '../lib/supabase';
 import { cashAppUrl, normalizeHandle, openPayUrl, venmoUrl, PaymentHandles } from '../lib/paymentLinks';
 
-export function PaymentHandlesForm({ userId, householdId }: { userId?: string; householdId?: string }) {
+export function PaymentHandlesForm({ userId }: { userId?: string }) {
   const [cash, setCash] = useState(''); const [venmo, setVenmo] = useState(''); const [gpay, setGpay] = useState('');
   useEffect(() => { if (!userId) return; (async () => {
     const { data } = await supabase.from('household_profiles').select('*').eq('user_id', userId).limit(1);
@@ -11,10 +11,8 @@ export function PaymentHandlesForm({ userId, householdId }: { userId?: string; h
   })(); }, [userId]);
   const save = async () => { if (!userId) return;
     const payload = { cashapp_handle: normalizeHandle(cash) || null, venmo_handle: normalizeHandle(venmo) || null, googlepay_handle: normalizeHandle(gpay) || null };
-    let q = supabase.from('household_profiles').update(payload).eq('user_id', userId);
-    if (householdId) q = q.eq('household_id', householdId);
-    const { error } = await q;
-    Alert.alert(error ? 'Could not save handles' : 'Payment handles saved', error ? 'If this mentions a missing column, run the payment_handles migration in Supabase first. ' + error.message : undefined);
+    const { error } = await supabase.from('household_profiles').update(payload).eq('user_id', userId);
+    Alert.alert(error ? 'Could not save handles' : 'Payment handles saved', error ? error.message : undefined);
   };
   return (<View style={s.card}><Text style={s.title}>Payment handles</Text>
     <TextInput style={s.input} placeholder="Cash App $cashtag" value={cash} onChangeText={setCash} autoCapitalize="none" />

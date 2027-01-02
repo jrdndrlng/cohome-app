@@ -1604,7 +1604,7 @@ function AppContent() {
 
               </>
             ) : section === 'Money' ? (
-              <View style={styles.moneyPage}><PaymentHandlesForm userId={session?.user?.id} householdId={householdId} />
+              <View style={styles.moneyPage}><PaymentHandlesForm userId={session?.user?.id} />
                 <View style={styles.moneyHeading}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.moneyEyebrow}>HOUSEHOLD FINANCES</Text>
@@ -2559,7 +2559,6 @@ function AppContent() {
             ) : section === 'Home' ? (
               <>
                 <View style={styles.dashboardWelcome}>
-                  <HomeDashboard userId={session?.user?.id} householdId={householdId} householdName={currentHouseholdName} onNavigate={(s:string)=>setSection(s as any)} />
 <View style={{ flex: 1 }}>
                     <Text style={styles.dashboardWelcomeEyebrow}>HOUSEHOLD OVERVIEW</Text>
                     <Text style={styles.dashboardWelcomeTitle}>
@@ -2573,6 +2572,7 @@ function AppContent() {
                     <Text style={styles.dashboardWelcomeGlyph}>⌂</Text>
                   </View>
                 </View>
+          <HomeDashboard userId={session?.user?.id} householdId={householdId} householdName={currentHouseholdName} onNavigate={(s:string)=>setSection(s as any)} />
 
                 <View
                   style={{
